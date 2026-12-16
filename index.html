@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Mahareka | Clock In</title>
+  <!-- MAHAREKA | Kehadiran QR, outside page (v1.2, MatDuo 16 Dec 2026).
+       Same form as the Apps Script /exec page, but hosted outside script.google.com and talking to the app's
+       JSON API with fetch(credentials: 'omit'): a phone signed in to several Google accounts no longer gets
+       "Sorry, unable to open the file". No secret lives here; the Sheet stays the only record. -->
+  <style>
+    body { margin:0; background:#f0ebf8; font-family: Roboto, Arial, sans-serif; color:#202124; }
+    .wrap { max-width:640px; margin:12px auto; padding:0 10px; }
+    .card { background:#fff; border-radius:8px; border:1px solid #dadce0; margin-bottom:12px; padding:20px 22px; }
+    .head { border-top:10px solid #1F3864; }
+    h1 { font-size:24px; font-weight:400; margin:0 0 6px; }
+    .sub { font-size:14px; color:#5f6368; }
+    .loc { font-size:14px; margin-top:10px; }
+    .loc b { color:#1F3864; }
+    .warn { color:#c5221f; }
+    label { display:block; font-size:15px; margin-bottom:10px; }
+    select, input { width:100%; font-size:16px; padding:10px 8px; border:none; border-bottom:1px solid #dadce0; outline:none; box-sizing:border-box; background:#fff; }
+    select:focus, input:focus { border-bottom:2px solid #1F3864; }
+    .btns { display:flex; gap:10px; }
+    button { flex:1; font-size:17px; padding:14px 8px; border:none; border-radius:6px; color:#fff; cursor:pointer; }
+    .in { background:#188038; } .out { background:#c5221f; }
+    button:disabled { opacity:.5; }
+    #clock { font-size:28px; font-weight:500; margin-top:8px; color:#1F3864; }
+    #msg { font-size:15px; white-space:pre-wrap; }
+    .ok { color:#188038; } .err { color:#c5221f; }
+    .foot { font-size:11px; color:#80868b; text-align:center; margin:8px 0 20px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card head">
+    <h1>Mahareka | Clock In</h1>
+    <div class="sub">Rekod kehadiran dalaman. Lokasi GPS direkod semasa tekan butang.</div>
+    <div class="loc" id="locLine">⏳ Memuatkan…</div>
+    <div id="clock">--:--:--</div>
+  </div>
+
+  <div class="card">
+    <label for="staff">Nama *</label>
+    <select id="staff"><option value="">Pilih nama</option></select>
+  </div>
+
+  <div class="card">
+    <label for="pin">PIN *</label>
+    <input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="PIN 4 digit">
+  </div>
+
+  <div class="card">
+    <div class="btns">
+      <button class="in" id="bIn" onclick="go('IN')" disabled>📍 CLOCK IN</button>
+      <button class="out" id="bOut" onclick="go('OUT')" disabled>📍 CLOCK OUT</button>
+    </div>
+  </div>
+
+  <div class="card" id="msgCard" style="display:none"><div id="msg"></div></div>
+  <div class="foot">Mahareka Construction Sdn. Bhd. · Kehadiran QR <span id="ver"></span> · web</div>
+</div>
+
+<script>
+  // The app's /exec URL (Execute as Me, access Anyone). The ?api= routes are in Code.gs v1.2.
+  var API = 'https://script.google.com/macros/s/AKfycbx9TcBsDA2cDy7qPm33pirwaMQMBfq_Ts5AKJVoIRCq5lhkXAa2f-kC-0eaH7kZ-Giy/exec';
+  var LOC = (new URLSearchParams(location.search).get('loc') || '').toUpperCase().trim();
+  var READY = false;
+
+  function tick() {
+    document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kuala_Lumpur' });
+  }
+  setInterval(tick, 1000); tick();
+
+  function show(text, ok) {
+    var c = document.getElementById('msgCard'), m = document.getElementById('msg');
+    c.style.display = 'block'; m.textContent = text; m.className = ok ? 'ok' : 'err';
+  }
+  function busy(b) { document.getElementById('bIn').disabled = b || !READY; document.getElementById('bOut').disabled = b || !READY; }
+
+  // No cookies (credentials: 'omit') = no Google account = no /u/N/ error. text/plain keeps it a simple
+  // CORS request (no preflight, which Apps Script cannot answer).
+  function api(body) {
+    return fetch(API, { method: 'POST', credentials: 'omit', redirect: 'follow',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+
+  function loadInfo(attempt) {
+    fetch(API + '?api=info&loc=' + encodeURIComponent(LOC), { credentials: 'omit', redirect: 'follow' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (d) {
+        var line = document.getElementById('locLine');
+        if (d.locName) { line.className = 'loc'; line.innerHTML = '📍 Lokasi QR: <b></b>'; line.querySelector('b').textContent = d.locName; }
+        else { line.className = 'loc warn'; line.textContent = '⚠️ Kod lokasi QR tidak dikenali (' + (LOC || 'tiada') + '). Imbas QR rasmi di lokasi.'; }
+        var sel = document.getElementById('staff');
+        (d.staff || []).forEach(function (s) { var o = document.createElement('option'); o.value = s.id; o.textContent = s.name; sel.appendChild(o); });
+        document.getElementById('ver').textContent = 'v' + d.version;
+        READY = true; busy(false);
+      })
+      .catch(function (e) {
+        if (attempt < 2) { setTimeout(function () { loadInfo(attempt + 1); }, 1500); return; }
+        var line = document.getElementById('locLine');
+        line.className = 'loc warn';
+        line.textContent = '⚠️ Tak dapat sambung ke sistem (' + e.message + '). Semak internet, kemudian muat semula page ini.';
+      });
+  }
+  loadInfo(0);
+
+  function send(action, pos, gpsError) {
+    var p = {
+      api: 'clock',
+      id: document.getElementById('staff').value,
+      pin: document.getElementById('pin').value,
+      action: action, loc: LOC,
+      lat: pos ? pos.coords.latitude : null,
+      lng: pos ? pos.coords.longitude : null,
+      acc: pos ? pos.coords.accuracy : null,
+      device: navigator.userAgent, gpsError: gpsError || ''
+    };
+    api(p).then(function (r) {
+      busy(false); show(r.msg, r.ok);
+      if (!r.ok) return;
+      document.getElementById('pin').value = '';
+      if (r.ref) { savePending(r.ref); show(r.msg + '\n\n⏳ GPS belum dapat. Clock sudah direkod. Biarkan page ini terbuka; GPS akan dikemas kini automatik bila telefon dapat lokasi.\n\nTips: buka link dalam Chrome/Safari (bukan dalam WhatsApp/Telegram), hidupkan Location, pilih "Allow".', true); retryGps(r.ref); }
+    }).catch(function (e) {
+      busy(false);
+      show('Tak pasti clock dihantar (' + e.message + '). Semak internet. Tekan semula: kalau sudah direkod, sistem akan beritahu.', false);
+    });
+  }
+
+  // Ask for GPS: precise first, then a quick network (wifi/cell) location.
+  function getPos(ok, fail) {
+    navigator.geolocation.getCurrentPosition(ok, function () {
+      navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+  }
+
+  // Deferred GPS: clock is saved first; the location is sent when the phone gets a fix (up to 2 hours,
+  // late fixes are flagged in the sheet). Pending refs survive a page reload via localStorage.
+  function savePending(ref) { try { localStorage.setItem('mh_gps_pending', JSON.stringify({ ref: ref, t: Date.now() })); } catch (e) {} }
+  function clearPending() { try { localStorage.removeItem('mh_gps_pending'); } catch (e) {} }
+  function sendGps(ref, pos) {
+    api({ api: 'gps', ref: ref, lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy })
+      .then(function (r) { clearPending(); show('📍 ' + r.msg, r.ok); })
+      .catch(function () {});
+  }
+  function retryGps(ref) {
+    if (!navigator.geolocation) return;
+    var done = false;
+    var id = navigator.geolocation.watchPosition(function (pos) {
+      if (done) return; done = true; navigator.geolocation.clearWatch(id); sendGps(ref, pos);
+    }, function () {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 60000 });
+    setTimeout(function () { if (!done) navigator.geolocation.clearWatch(id); }, 15 * 60000);
+  }
+  (function resumePending() {
+    try {
+      var p = JSON.parse(localStorage.getItem('mh_gps_pending') || 'null');
+      if (!p) return;
+      if (Date.now() - p.t > 2 * 3600000) { clearPending(); return; }
+      show('⏳ Ada clock yang belum ada GPS. Cuba dapatkan lokasi sekarang…', true);
+      retryGps(p.ref);
+    } catch (e) {}
+  })();
+
+  function go(action) {
+    if (!READY) { show('Sistem belum sedia. Tunggu sekejap.', false); return; }
+    if (!document.getElementById('staff').value) { show('Pilih nama dahulu.', false); return; }
+    if (!document.getElementById('pin').value) { show('Masukkan PIN.', false); return; }
+    busy(true); show('Mendapatkan lokasi GPS…', true);
+    if (!navigator.geolocation) { send(action, null, 'browser tiada GPS'); return; }
+    getPos(
+      function (pos) { show('Menghantar…', true); send(action, pos, ''); },
+      function (err) { show('GPS belum dapat (' + err.message + '). Clock tetap dihantar…', true); send(action, null, err.message); }
+    );
+  }
+</script>
+</body>
+</html>

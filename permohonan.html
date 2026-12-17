@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Mahareka | Permohonan</title>
+  <!-- MAHAREKA | Permohonan (backup without JustLogin), outside page v1.3, MatDuo 17 Dec 2026.
+       Talks to the same Apps Script JSON API as the clock-in page (Code.gs v1.3: api apply / myapps).
+       No secret lives here; the Sheet tab PERMOHONAN is the only record. Nothing here approves anything. -->
+  <style>
+    body { margin:0; background:#f0ebf8; font-family: Roboto, Arial, sans-serif; color:#202124; }
+    .wrap { max-width:640px; margin:12px auto; padding:0 10px; }
+    .card { background:#fff; border-radius:8px; border:1px solid #dadce0; margin-bottom:12px; padding:20px 22px; }
+    .head { border-top:10px solid #1F3864; }
+    h1 { font-size:24px; font-weight:400; margin:0 0 6px; }
+    .sub { font-size:14px; color:#5f6368; }
+    label { display:block; font-size:15px; margin:10px 0 4px; }
+    select, input, textarea { width:100%; font-size:16px; padding:10px 8px; border:none; border-bottom:1px solid #dadce0;
+      outline:none; box-sizing:border-box; background:#fff; font-family:inherit; }
+    button { width:100%; font-size:17px; padding:14px 8px; border:none; border-radius:6px; color:#fff; cursor:pointer;
+      background:#1F3864; margin-top:14px; }
+    button.alt { background:#5f6368; }
+    button:disabled { opacity:.5; }
+    .opt { display:none; }
+    #msg { font-size:15px; white-space:pre-wrap; }
+    .ok { color:#188038; } .err { color:#c5221f; }
+    .foot { font-size:11px; color:#80868b; text-align:center; margin:8px 0 20px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card head">
+    <h1>Mahareka | Permohonan</h1>
+    <div class="sub">Cuti, MC, OT, claim atau advance. HR semak, Zaim buat keputusan. Lampiran (MC, resit) hantar ke HR
+      dan tampal link di bawah.</div>
+  </div>
+  <div class="card">
+    <label for="staff">Nama</label><select id="staff"><option value="">⏳ Memuatkan…</option></select>
+    <label for="pin">PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off">
+    <label for="type">Jenis</label>
+    <select id="type">
+      <option value="CUTI">Cuti</option><option value="MC">MC / cuti sakit</option><option value="OT">OT (sebelum kerja)</option>
+      <option value="CLAIM">Claim</option><option value="ADVANCE">Advance gaji</option>
+    </select>
+    <label for="from">Tarikh mula</label><input id="from" type="date">
+    <label for="to">Tarikh akhir</label><input id="to" type="date">
+    <div id="halfBox"><label for="half">Separuh hari</label>
+      <select id="half"><option value="">Tidak</option><option value="AM">Pagi (AM)</option><option value="PM">Petang (PM)</option></select></div>
+    <div id="hoursBox" class="opt"><label for="hours">Jam OT dipohon</label><input id="hours" type="number" step="0.5" min="0"></div>
+    <div id="amountBox" class="opt"><label for="amount">Amaun (RM)</label><input id="amount" type="number" step="0.01" min="0"></div>
+    <label for="reason">Sebab / keterangan (projek untuk OT dan claim)</label><textarea id="reason" rows="3"></textarea>
+    <label for="att">Link lampiran (jika ada)</label><input id="att" type="url" placeholder="https://">
+    <button id="send">Hantar permohonan</button>
+    <button id="mine" class="alt">Semak permohonan saya</button>
+  </div>
+  <div class="card" id="msgCard" style="display:none"><div id="msg"></div></div>
+  <div class="foot">Mahareka Construction · Permohonan v1.3 · sistem backup tanpa JustLogin</div>
+</div>
+<script>
+  // The app's /exec URL (same deployment as the clock-in page). api=apply/myapps need Code.gs v1.3 deployed.
+  var API = 'https://script.google.com/macros/s/AKfycbx9TcBsDA2cDy7qPm33pirwaMQMBfq_Ts5AKJVoIRCq5lhkXAa2f-kC-0eaH7kZ-Giy/exec';
+  function $(id) { return document.getElementById(id); }
+  function show(t, ok) { $('msgCard').style.display = 'block'; $('msg').className = ok ? 'ok' : 'err'; $('msg').textContent = t; }
+  function post(body) {
+    return fetch(API, { method: 'POST', credentials: 'omit', redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); });
+  }
+  function toggle() {
+    var t = $('type').value;
+    $('hoursBox').style.display = t === 'OT' ? 'block' : 'none';
+    $('amountBox').style.display = (t === 'CLAIM' || t === 'ADVANCE') ? 'block' : 'none';
+    $('halfBox').style.display = (t === 'CUTI' || t === 'MC') ? 'block' : 'none';
+  }
+  $('type').addEventListener('change', toggle); toggle();
+  fetch(API + '?api=info', { credentials: 'omit', redirect: 'follow' }).then(function (r) { return r.json(); }).then(function (d) {
+    var s = $('staff'); s.innerHTML = '<option value="">Pilih nama</option>';
+    (d.staff || []).forEach(function (x) { var o = document.createElement('option'); o.value = x.id; o.textContent = x.name; s.appendChild(o); });
+  }).catch(function () { show('Tidak dapat memuatkan senarai nama. Cuba lagi.', false); });
+  $('send').addEventListener('click', function () {
+    var b = { api: 'apply', id: $('staff').value, pin: $('pin').value, type: $('type').value, from: $('from').value,
+      to: $('to').value, half: $('half').value, hours: $('hours').value, amount: $('amount').value,
+      reason: $('reason').value, attachment: $('att').value };
+    if (!b.id || !b.pin) { show('Pilih nama dan masukkan PIN.', false); return; }
+    $('send').disabled = true;
+    post(b).then(function (r) { show(r.msg, r.ok); if (r.ok) { $('reason').value = ''; $('att').value = ''; } })
+      .catch(function () { show('Gagal menghantar. Cuba lagi.', false); })
+      .then(function () { $('send').disabled = false; });
+  });
+  $('mine').addEventListener('click', function () {
+    if (!$('staff').value || !$('pin').value) { show('Pilih nama dan masukkan PIN.', false); return; }
+    post({ api: 'myapps', id: $('staff').value, pin: $('pin').value }).then(function (r) {
+      if (!r.ok) { show(r.msg, false); return; }
+      show(r.apps.length ? r.apps.map(function (a) { return a.ref + ' · ' + a.type + ' ' + a.from + (a.to !== a.from ? '–' + a.to : '') + ' · ' + a.status; }).join('\n')
+        : 'Tiada permohonan.', true);
+    }).catch(function () { show('Gagal. Cuba lagi.', false); });
+  });
+</script>
+</body>
+</html>

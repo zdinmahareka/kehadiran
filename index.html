@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="ms">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mahareka | Clock In</title>
-  <!-- MAHAREKA | Kehadiran QR, outside page (v1.2, MatDuo 16 Dec 2026).
+  <!-- MAHAREKA | Kehadiran QR, outside page (v1.5 English text + purpose/how-to, Zaim 22 Dec 2026; v1.2 MatDuo 16 Dec 2026).
        Same form as the Apps Script /exec page, but hosted outside script.google.com and talking to the app's
        JSON API with fetch(credentials: 'omit'): a phone signed in to several Google accounts no longer gets
        "Sorry, unable to open the file". No secret lives here; the Sheet stays the only record. -->
@@ -17,6 +17,7 @@
     h1 { font-size:24px; font-weight:400; margin:0 0 6px; }
     .sub { font-size:14px; color:#5f6368; }
     .loc { font-size:14px; margin-top:10px; }
+    .how { margin:8px 0 6px; padding-left:20px; } .how li { margin-bottom:3px; }
     .loc b { color:#1F3864; }
     .warn { color:#c5221f; }
     label { display:block; font-size:15px; margin-bottom:10px; }
@@ -36,19 +37,27 @@
 <div class="wrap">
   <div class="card head">
     <h1>Mahareka | Clock In</h1>
-    <div class="sub">Rekod kehadiran dalaman. Lokasi GPS direkod semasa tekan butang.</div>
-    <div class="loc" id="locLine">⏳ Memuatkan…</div>
+    <div class="sub">Mahareka's daily attendance record. Every staff member clocks in when starting work and clocks
+      out when finishing, at the office or on site. Your time and GPS location are saved when you press the button.
+      <ol class="how">
+        <li>Open this page by scanning the QR at your workplace (use Chrome or Safari).</li>
+        <li>Choose your name and enter your PIN.</li>
+        <li>Press <b>CLOCK IN</b> when you start, <b>CLOCK OUT</b> when you finish.</li>
+        <li>Allow Location when your phone asks.</li>
+      </ol>
+      Forgot to clock or pressed the wrong button? Tell HR the same day.</div>
+    <div class="loc" id="locLine">⏳ Loading…</div>
     <div id="clock">--:--:--</div>
   </div>
 
   <div class="card">
-    <label for="staff">Nama *</label>
-    <select id="staff"><option value="">Pilih nama</option></select>
+    <label for="staff">Name *</label>
+    <select id="staff"><option value="">Choose your name</option></select>
   </div>
 
   <div class="card">
     <label for="pin">PIN *</label>
-    <input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="PIN 4 digit">
+    <input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="4-digit PIN">
   </div>
 
   <div class="card">
@@ -59,7 +68,7 @@
   </div>
 
   <div class="card" id="msgCard" style="display:none"><div id="msg"></div></div>
-  <div class="foot">Mahareka Construction Sdn. Bhd. · Kehadiran QR <span id="ver"></span> · web</div>
+  <div class="foot">Mahareka Construction Sdn. Bhd. · QR Attendance <span id="ver"></span> · web</div>
 </div>
 
 <script>
@@ -69,7 +78,7 @@
   var READY = false;
 
   function tick() {
-    document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kuala_Lumpur' });
+    document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-US', { timeZone: 'Asia/Kuala_Lumpur', hour12: true }) + ' (MYT)';
   }
   setInterval(tick, 1000); tick();
 
@@ -92,8 +101,8 @@
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (d) {
         var line = document.getElementById('locLine');
-        if (d.locName) { line.className = 'loc'; line.innerHTML = '📍 Lokasi QR: <b></b>'; line.querySelector('b').textContent = d.locName; }
-        else { line.className = 'loc warn'; line.textContent = '⚠️ Kod lokasi QR tidak dikenali (' + (LOC || 'tiada') + '). Imbas QR rasmi di lokasi.'; }
+        if (d.locName) { line.className = 'loc'; line.innerHTML = '📍 QR location: <b></b>'; line.querySelector('b').textContent = d.locName; }
+        else { line.className = 'loc warn'; line.textContent = '⚠️ QR location code not recognised (' + (LOC || 'none') + '). Scan the official QR at your workplace.'; }
         var sel = document.getElementById('staff');
         (d.staff || []).forEach(function (s) { var o = document.createElement('option'); o.value = s.id; o.textContent = s.name; sel.appendChild(o); });
         document.getElementById('ver').textContent = 'v' + d.version;
@@ -103,7 +112,7 @@
         if (attempt < 2) { setTimeout(function () { loadInfo(attempt + 1); }, 1500); return; }
         var line = document.getElementById('locLine');
         line.className = 'loc warn';
-        line.textContent = '⚠️ Tak dapat sambung ke sistem (' + e.message + '). Semak internet, kemudian muat semula page ini.';
+        line.textContent = '⚠️ Cannot connect to the system (' + e.message + '). Check your internet, then reload this page.';
       });
   }
   loadInfo(0);
@@ -123,10 +132,10 @@
       busy(false); show(r.msg, r.ok);
       if (!r.ok) return;
       document.getElementById('pin').value = '';
-      if (r.ref) { savePending(r.ref); show(r.msg + '\n\n⏳ GPS belum dapat. Clock sudah direkod. Biarkan page ini terbuka; GPS akan dikemas kini automatik bila telefon dapat lokasi.\n\nTips: buka link dalam Chrome/Safari (bukan dalam WhatsApp/Telegram), hidupkan Location, pilih "Allow".', true); retryGps(r.ref); }
+      if (r.ref) { savePending(r.ref); show(r.msg + '\n\n⏳ No GPS yet. Your clock is already saved. Keep this page open; the location is added automatically when your phone finds it.\n\nTip: open the link in Chrome/Safari (not inside WhatsApp/Telegram), turn on Location and choose "Allow".', true); retryGps(r.ref); }
     }).catch(function (e) {
       busy(false);
-      show('Tak pasti clock dihantar (' + e.message + '). Semak internet. Tekan semula: kalau sudah direkod, sistem akan beritahu.', false);
+      show('Not sure your clock was sent (' + e.message + '). Check your internet and press again: if it was already saved, the system will tell you.', false);
     });
   }
 
@@ -159,20 +168,20 @@
       var p = JSON.parse(localStorage.getItem('mh_gps_pending') || 'null');
       if (!p) return;
       if (Date.now() - p.t > 2 * 3600000) { clearPending(); return; }
-      show('⏳ Ada clock yang belum ada GPS. Cuba dapatkan lokasi sekarang…', true);
+      show('⏳ A clock is still waiting for GPS. Trying to get your location now…', true);
       retryGps(p.ref);
     } catch (e) {}
   })();
 
   function go(action) {
-    if (!READY) { show('Sistem belum sedia. Tunggu sekejap.', false); return; }
-    if (!document.getElementById('staff').value) { show('Pilih nama dahulu.', false); return; }
-    if (!document.getElementById('pin').value) { show('Masukkan PIN.', false); return; }
-    busy(true); show('Mendapatkan lokasi GPS…', true);
-    if (!navigator.geolocation) { send(action, null, 'browser tiada GPS'); return; }
+    if (!READY) { show('The system is not ready yet. Please wait a moment.', false); return; }
+    if (!document.getElementById('staff').value) { show('Choose your name first.', false); return; }
+    if (!document.getElementById('pin').value) { show('Enter your PIN.', false); return; }
+    busy(true); show('Getting your GPS location…', true);
+    if (!navigator.geolocation) { send(action, null, 'browser has no GPS'); return; }
     getPos(
-      function (pos) { show('Menghantar…', true); send(action, pos, ''); },
-      function (err) { show('GPS belum dapat (' + err.message + '). Clock tetap dihantar…', true); send(action, null, err.message); }
+      function (pos) { show('Sending…', true); send(action, pos, ''); },
+      function (err) { show('No GPS yet (' + err.message + '). Sending your clock anyway…', true); send(action, null, err.message); }
     );
   }
 </script>
